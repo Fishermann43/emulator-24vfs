@@ -10,6 +10,7 @@ from tkinter import scrolledtext
 
 
 VFS_NAME = "vfs"
+PAIR_ARGUMENTS = 2
 
 
 class CommandError(Exception):
@@ -254,31 +255,8 @@ def _uniq_row(text, count, count_mode):
     return text
 
 
-def cmd_mv(args, session, vfs):
-    """Перемещает файл или каталог в памяти."""
-    if len(args) != 2:
-        raise CommandError("использование: mv src dst")
-    src = vfs.resolve(args[0], session["cwd"])
-    dst = vfs.resolve(args[1], session["cwd"])
-    entry = vfs.entries.get(src)
-    if entry is None:
-        raise CommandError(f"нет такого файла: {src}")
-    if src == "/":
-        raise CommandError("нельзя переместить корень")
-    target = dst
-    dst_entry = vfs.entries.get(dst)
-    if dst_entry is not None and dst_entry.kind == "dir":
-        base = src.rsplit("/", 1)[1]
-        target = dst.rstrip("/") + "/" + base
-        target = vfs.normalize(target)
-    if target == src or target.startswith(src + "/"):
-        raise CommandError("нельзя внутрь себя")
-    if target in vfs.entries:
-        raise CommandError(f"уже существует: {target}")
-    parent = vfs.parent(target)
-    parent_entry = vfs.entries.get(parent)
-    if parent_entry is None or parent_entry.kind != "dir":
-        raise CommandError(f"нет каталога: {parent}")
+def move_entries(vfs, src, target):
+    """Переносит узел и его потомков с сохранением относительных путей."""
     moved = {}
     for path, item in vfs.entries.items():
         if path == src or path.startswith(src + "/"):
@@ -288,12 +266,44 @@ def cmd_mv(args, session, vfs):
     for path, item in moved.items():
         item.path = target + path[len(src):]
         vfs.entries[item.path] = item
+
+
+def move_destination(vfs, src, dst):
+    """Определяет конечный путь, учитывая существующий каталог."""
+    dst_entry = vfs.entries.get(dst)
+    if dst_entry is not None and dst_entry.kind == "dir":
+        name = src.rsplit("/", 1)[1]
+        return vfs.normalize(dst.rstrip("/") + "/" + name)
+    return dst
+
+
+def cmd_mv(args, session, vfs):
+    """Перемещает файл или каталог в памяти."""
+    if len(args) != PAIR_ARGUMENTS:
+        raise CommandError("использование: mv src dst")
+    src = vfs.resolve(args[0], session["cwd"])
+    dst = vfs.resolve(args[1], session["cwd"])
+    entry = vfs.entries.get(src)
+    if entry is None:
+        raise CommandError(f"нет такого файла: {src}")
+    if src == "/":
+        raise CommandError("нельзя переместить корень")
+    target = move_destination(vfs, src, dst)
+    if target == src or target.startswith(src + "/"):
+        raise CommandError("нельзя внутрь себя")
+    if target in vfs.entries:
+        raise CommandError(f"уже существует: {target}")
+    parent = vfs.parent(target)
+    parent_entry = vfs.entries.get(parent)
+    if parent_entry is None or parent_entry.kind != "dir":
+        raise CommandError(f"нет каталога: {parent}")
+    move_entries(vfs, src, target)
     return ""
 
 
 def cmd_chown(args, session, vfs):
     """Меняет владельца файла в памяти."""
-    if len(args) != 2:
+    if len(args) != PAIR_ARGUMENTS:
         raise CommandError("использование: chown owner file")
     path = vfs.resolve(args[1], session["cwd"])
     entry = vfs.entries.get(path)
