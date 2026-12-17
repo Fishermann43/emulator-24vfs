@@ -5,7 +5,7 @@ import base64
 import os
 import shlex
 import tkinter as tk
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as element_tree
 from tkinter import scrolledtext
 
 
@@ -37,10 +37,10 @@ class VFS:
         """Загружает VFS из XML-файла."""
         result = cls()
         try:
-            tree = ET.parse(path)
+            tree = element_tree.parse(path)
         except FileNotFoundError:
             raise RuntimeError(f"файл VFS не найден: {path}")
-        except ET.ParseError as exc:
+        except element_tree.ParseError as exc:
             raise RuntimeError(f"неверный формат VFS: {exc}")
         except OSError as exc:
             raise RuntimeError(f"чтение VFS: {exc}")
